@@ -35,7 +35,7 @@ Read this first — it determines how far you can trust the numbers.
 ## Results (simulated data, 4-core CPU)
 
 ### Beamforming correctness
-Point targets are reconstructed at the true position (|error| < 50 µm lateral / 30 µm axial on a target-centred grid) and amplitudes scale linearly with scatterer strength (0.69 measured for a 0.70 target). Covered by `tests/test_beamforming.py` (19 tests in total pass).
+Point targets are reconstructed at the true position (|error| < 50 µm lateral / 30 µm axial on a target-centred grid) and amplitudes scale linearly with scatterer strength (0.69 measured for a 0.70 target). Covered by `tests/test_beamforming.py` (21 tests in total pass).
 
 *Design finding:* beamforming real RF on a coarse grid aliases (grid spacing 0.18 mm > λ/2 ≈ 0.1 mm), and linear interpolation of a 7.8 MHz carrier sampled at 31 MHz loses up to 30 % amplitude. The default beamformer therefore demodulates to baseband (IQ) first; this allows the coarse grid and removes the Hilbert transform. `mode="rf"` is kept for comparison.
 
@@ -90,7 +90,7 @@ Farneback dense optical flow on consecutive raw B-mode frames (speckle tracking)
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q tests                                   # 19 tests
+python -m pytest -q tests                                   # 21 tests
 python -m scripts.simulate_dataset --out data/sim_sequence.npz --frames 12
 python -m src.ai.train --epochs 10 --n 1500                 # or use the bundled models/tinyunet.pt
 python -m scripts.run_pipeline --data data/sim_sequence.npz --frames 36 [--n-angles 1]
