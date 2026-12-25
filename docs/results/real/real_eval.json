@@ -1,0 +1,51 @@
+{
+ "cyst_quality_by_number_of_angles": {
+  "1": {
+   "cnr": 2.785,
+   "gcnr": 0.939,
+   "cnr_enhanced": 5.907,
+   "gcnr_enhanced": 1.0
+  },
+  "3": {
+   "cnr": 2.393,
+   "gcnr": 0.919,
+   "cnr_enhanced": 5.95,
+   "gcnr_enhanced": 1.0
+  },
+  "5": {
+   "cnr": 2.699,
+   "gcnr": 0.948,
+   "cnr_enhanced": 6.204,
+   "gcnr_enhanced": 1.0
+  },
+  "11": {
+   "cnr": 3.192,
+   "gcnr": 0.971,
+   "cnr_enhanced": 6.866,
+   "gcnr_enhanced": 1.0
+  },
+  "75": {
+   "cnr": 3.883,
+   "gcnr": 0.98,
+   "cnr_enhanced": 5.977,
+   "gcnr_enhanced": 1.0
+  }
+ },
+ "lesion_phantom": {
+  "frames_with_detection": {
+   "hyper_lesion": "16/24",
+   "hypo_lesion": "11/22",
+   "no_lesion": "1/14"
+  },
+  "per_folder": {
+   "hyper_lesion": "9/10",
+   "hyper_lesion2": "0/7",
+   "hyper_lesion3": "7/7",
+   "hypo_lesion": "0/7",
+   "hypo_lesion2": "4/8",
+   "hypo_lesion3": "7/7",
+   "no_lesion": "0/8",
+   "no_lesion2": "1/6"
+  }
+ }
+}
