@@ -77,3 +77,26 @@ def test_split_is_disjoint_and_train_all_runs(tmp_path):
     ck = torch.load(out, weights_only=True)
     assert ck["data"] == "all" and "busi_dice" in ck["history"][0] and "synthetic_dice" in ck["history"][0]
     assert "all_dice" in ck["test"] and "with_lesion_dice" in ck["test"]
+
+
+# If this fails: training the classifier (benign / malignant / normal) is broken, or its test pictures
+# differ from the plain model's, so fine-tuning from a saved model would test on pictures it learned from.
+def test_classify_head_training_and_inference(tmp_path):
+    from src.ai.infer import LesionDetector
+    _fake_busi(tmp_path)
+    tr, va, te = split_busi(tmp_path, 0.2, 0, classify=True)
+    assert set(va.labels()) == {0, 1, 2}                   # stratified: every class in validation
+    names = lambda s: {p for p, _, _ in s.items}
+    assert names(te) == names(split_busi(tmp_path, 0.2, 0)[2])             # same test set either way
+    assert not names(te) & (names(tr) | names(va)) and not names(tr) & names(va)
+    x, y, lab = tr[0]
+    assert x.shape == (1, 256, 128) and lab.item() in (0, 1, 2)
+    out = tmp_path / "c.pt"
+    main(["--data", "all", "--busi-root", str(tmp_path), "--classify", "--n", "16", "--epochs", "1",
+          "--batch", "4", "--workers", "0", "--out", str(out), "--init", "models/tinyunet.pt"])
+    ck = torch.load(out, weights_only=True)
+    assert ck["n_classes"] == 3 and "busi_acc" in ck["history"][0] and "all_balanced_acc" in ck["test"]
+    det = LesionDetector(str(out), "cpu")
+    prob, cls = det.segment_and_classify(torch.rand(256, 128))
+    assert prob.shape == (256, 128) and set(cls) == {"benign", "malignant", "normal"}
+    assert abs(sum(cls.values()) - 1) < 1e-5

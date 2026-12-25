@@ -2,7 +2,8 @@
 
 Raw ultrasound echo recordings go in; a cleaned-up picture with suspected breast lumps marked comes
 out, fast enough for a live view. Built with free tools (Python, PyTorch, OpenCV) for project 259 of
-the [MathWorks Challenge Project Hub](https://github.com/mathworks/MATLAB-Simulink-Challenge-Project-Hub/tree/main/projects/Real-Time%20Acceleration%20for%20Medical%20Image%20Processing).
+the [MathWorks Challenge Project Hub](https://github.com/mathworks/MATLAB-Simulink-Challenge-Project-Hub/tree/main/projects/Real-Time%20Acceleration%20for%20Medical%20Image%20Processing),
+as an open-source alternative to its MATLAB + GPU Coder route.
 
 **A student prototype, not a medical device. Nothing here may be used to diagnose.**
 
@@ -20,14 +21,27 @@ Video made from real recordings: [`docs/results/real/demo.mp4`](docs/results/rea
 | Goal, design, diagrams, how to run, results, limits | [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md) |
 | What was wrong and how it was fixed, step by step | [docs/PHASE_LOG.md](docs/PHASE_LOG.md) |
 
+## What it does, against the project brief
+
+| Step in the brief | MATLAB tool named there | What this repository uses |
+|---|---|---|
+| Make a picture from raw recordings | Phased Array System Toolbox | Delay-and-sum: a simple NumPy version and a fast PyTorch one |
+| Run it on the graphics card | GPU Coder | The PyTorch version runs on CUDA as it is |
+| Clean the picture | `medfilt2`, `wiener2`, `imbilatfilt`, `adapthisteq` | Median, Wiener, bilateral, CLAHE |
+| Find and classify lumps with AI | Deep Learning Toolbox | A small U-Net, with an optional benign / malignant / normal output |
+| Track movement (advanced) | optical flow or a recurrent network | Optical flow between pictures |
+| Stream it | Holoscan SDK | Own small streaming runtime; a Holoscan version is written but **never run** |
+| Measure | latency, throughput, visual quality | `scripts/benchmark.py` and the `evaluate_*.py` scripts |
+
 ## Status in one paragraph
 
-The whole chain runs on a laptop GPU (RTX 5050), on both simulated and real raw recordings, and
-keeps up with 30 pictures per second (30 ms from recording to result, 11 angles). Pictures from the
-real recordings are clear. **The AI is the weak part:** it scores Dice 0.58 on unseen breast images
-(BUSI), but on our real phantom recordings most of its marks are in the wrong place. See
-[results and limits](docs/PROJECT_GUIDE.md#10-results). The NVIDIA Holoscan version is written but
-has never been run.
+The whole chain runs on a laptop GPU (RTX 5050), on simulated and on real raw recordings, and keeps
+up with 30 pictures per second (11 angles): each real picture is ready about 60 ms after recording,
+or 30 ms with movement tracking switched off. Pictures from the real recordings are clear. **The AI is
+the weak part:** it scores Dice 0.58 on unseen breast images (BUSI), but on our real phantom
+recordings most of its marks are in the wrong place. A second model that names benign / malignant /
+normal missed 10 of 30 cancers in testing. No Analog Devices hardware was used. See
+[results and limits](docs/PROJECT_GUIDE.md#10-results).
 
 ## Quick start (PowerShell)
 
@@ -41,9 +55,9 @@ set up:
 ## Layout
 
 ```
-src/          the pipeline, one folder per stage (io, beamforming, signal, enhancement, ai, pipeline)
+src/          the pipeline, one folder per stage (io, beamforming, signal, motion, enhancement, ai, pipeline)
 scripts/      the commands you run
-tests/        automatic checks
+tests/        automatic checks (GitHub runs them on every push)
 notebooks/    exploration
 data/         datasets and files made from them (not in Git)
 models/       trained AI weights

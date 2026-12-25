@@ -135,3 +135,44 @@ faults in the main changes; the small ones it found were fixed.
 judged by eye on one picture per recording, not measured.
 
 **Where things stand** is in [sections 10 and 11 of the guide](PROJECT_GUIDE.md#10-results).
+
+## Phase 9: combining with the work already on GitHub
+
+**Problem.** Six commits from a cloud session were already on the GitHub branch. GitHub was not
+checked before the work above started, so they were missed, and phases 1–8 were done without them.
+They add movement tracking, a second AI design (a transformer), a benign / malignant / normal
+output, an autofocus for the recording start time, and a [handover note](HANDOVER.md). The two sets
+of work clashed in 19 files.
+
+**Solved.** Both are now one. Nothing on GitHub was overwritten.
+
+**The one real disagreement: when did each recording start?** Both answers were tried on the same
+real recordings. The score is how clearly the round cyst stands out (higher is better):
+
+| Method | 11 angles | 75 angles |
+|---|---|---|
+| Firing delays from the header | **3.19** | **3.88** |
+| Autofocus, as written | 0.18 | 0.36 |
+| Autofocus, with the tilt direction corrected | 0.18 | 0.04 |
+
+The pictures agree: the header gives a clean round cyst, the autofocus gives smears. The autofocus
+assumes the firing delays are counted over the recorded elements only; this scanner counts them over
+the whole probe, so no value it can try is right for every tilt. The header method is used, and the
+autofocus only when a header has no delays.
+
+**Also changed while combining.** Each angle now carries its own start time, where the recordings
+used to be shifted beforehand (the picture is the same). The one-command script pointed at the old
+folders and forced the autofocus; both fixed.
+
+**A cost worth knowing.** Movement tracking runs on the CPU. Fed at a live rate, each picture is now
+ready after 62 ms; without it, 29 ms.
+
+**The GPU work the handover note left.** Run with one command (`scripts.run_local_suite`, all 8
+steps passed):
+
+* A model that names benign / malignant / normal was trained on BUSI. On 117 unseen images it was
+  right 77 times in 100, but **missed 10 of 30 cancers**.
+* The U-Net and the transformer were compared: practically equal on simulated pictures.
+
+**Checked.** All 25 automatic tests pass and every link in the documents leads to a file. **Not
+checked:** Holoscan, movement tracking on real recordings, and the classifier on anything but BUSI.

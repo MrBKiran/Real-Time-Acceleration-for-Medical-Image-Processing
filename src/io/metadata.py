@@ -15,7 +15,7 @@ def parse_metadata(header):
     us = header["USHEADER"][0, 0]
 
     # MATLAB values arrive wrapped in arrays, even single numbers, so [0] or [0, 0] unwraps them.
-    return {
+    meta = {
         "system": str(us["system"][0]),                   # name of the scanner
         "transducer": str(us["transducer"][0]),           # name of the probe
         "signal_type": str(us["signalType"][0]),          # kind of signal that was stored
@@ -24,5 +24,8 @@ def parse_metadata(header):
         "fs": float(us["fs"][0, 0]),                      # sampling frequency: numbers recorded per second
         "pitch": float(us["pitch"][0, 0]),                # distance between neighbouring elements (m)
         "angles": np.squeeze(us["xmitAngles"]),           # steering angles; squeeze drops axes of size 1
-        "xmit_delay": np.asarray(us["xmitDelay"], float),   # (angles, elements): when each element fired
     }
+    # Not every header stores when each element fired: (angles, elements), in seconds.
+    if "xmitDelay" in us.dtype.names:
+        meta["xmit_delay"] = np.asarray(us["xmitDelay"], float)
+    return meta

@@ -64,7 +64,10 @@ def pipeline_diagram(path, stage_ms=None):
     # The name of each box's timing in stage_ms. The envelope box has none, because its time is
     # measured as part of "beamform".
     keys = ["rf_source", "beamform", None, "enhance", "inference", "sink"]
-    fig, ax = plt.subplots(figsize=(13, 2.6))
+    if stage_ms and "motion" in stage_ms:        # the movement station only when it ran
+        stages.insert(3, ("Motion\noptical flow\n(CPU)", "#d5ecd4"))
+        keys.insert(3, "motion")
+    fig, ax = plt.subplots(figsize=(2.15 * len(stages), 2.6))
     ax.axis("off")
     w, g = 1.7, 0.45                # box width and gap between boxes (drawing units)
     for i, ((txt, col), k) in enumerate(zip(stages, keys)):

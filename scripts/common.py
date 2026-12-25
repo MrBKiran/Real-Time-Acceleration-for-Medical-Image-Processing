@@ -108,18 +108,30 @@ def make_das(meta, nx=128, nz=256, device="auto", **kw):
     kw.setdefault("fc", float(meta["fc"]))       # the probe's frequency, as stored with the data
     # Depth boost (dB per cm) for recordings of material that absorbs sound; simulated data has none.
     kw.setdefault("tgc", float(meta.get("tgc", 0.0)))
+    # t0 is one number, or one number per angle (real recordings).
     return TorchDAS(ex, X, Z, meta["angles"], float(meta["fs"]), float(meta["c"]),
-                    float(meta["t0"]), device=device, **kw), X, Z
+                    np.asarray(meta["t0"], float), device=device, **kw), X, Z
+
+
+def pick_angles(d, sel):
+    """A copy of a data set keeping only the steering angles numbered in sel (angles, t0 and recordings)."""
+    out = dict(d, angles=d["angles"][sel], rf=d["rf"][:, sel])
+    if np.ndim(d["t0"]):                          # one start time per angle: keep the matching ones
+        out["t0"] = d["t0"][sel]
+    return out
 
 
 def build_components(npz_path, ckpt, device="auto"):
-    """Used by the Holoscan entry point: returns (frames, [bf, enh, infer, sink])."""
+    """Used by the Holoscan entry point: returns (frames, [bf, motion, enh, infer, sink])."""
     # ckpt = checkpoint, the file of the saved AI model. These imports sit inside the function so
     # that they are only loaded when this function is used.
     from src.ai.infer import LesionDetector
     from src.enhancement.filters import Enhancer
-    from src.pipeline.operators import BeamformOp, CollectSink, EnhanceOp, InferOp
+    from src.pipeline.operators import BeamformOp, CollectSink, EnhanceOp, InferOp, MotionOp
     d = load_npz(npz_path)
-    das, _, _ = make_das(d, device=device)
-    # The stations: beamform, enhance (clean the picture), AI inference, and the sink (the end).
-    return list(d["rf"]), [BeamformOp(das), EnhanceOp(Enhancer()), InferOp(LesionDetector(ckpt, device)), CollectSink()]
+    das, X, Z = make_das(d, device=device)
+    # MotionOp needs the size of one pixel in millimetres, to turn a movement in pixels into mm.
+    motion = MotionOp((X[0, 1] - X[0, 0]) * 1e3, (Z[1, 0] - Z[0, 0]) * 1e3)
+    # The stations: beamform, track movement, enhance (clean the picture), AI inference, and the sink.
+    return list(d["rf"]), [BeamformOp(das), motion, EnhanceOp(Enhancer()),
+                           InferOp(LesionDetector(ckpt, device)), CollectSink()]

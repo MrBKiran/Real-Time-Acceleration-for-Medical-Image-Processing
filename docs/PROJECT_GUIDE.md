@@ -54,6 +54,8 @@ The running cost in time and memory is measured in section 10.
 | Which picture method? | Delay-and-sum, or adaptive/learned beamformers | DAS: standard, predictable, fast on a GPU. |
 | Sharp **and** fast? | 1 angle (fast, blurry) to 75 angles (sharp, slow) | A few evenly spaced angles, chosen by measurement. |
 | Coarse grid without errors? | Beamform the raw wiggle, or IQ | IQ demodulation first. |
+| When did each recording start? | Read the header's firing delays, or guess (autofocus) | Header delays. On the real recordings the guess failed (cyst contrast 0.18 against 3.19). |
+| Has the tissue moved? | Optical flow, or a recurrent network | Optical flow: needs no training. |
 | Speckle? | Median, Wiener, bilateral, CLAHE | Median + bilateral: best lump contrast in the simulated test. |
 | Which AI? | Large network, or small U-Net | Small U-Net: quick enough to run on every frame. |
 | No labels for the raw data? | Label by hand, or train elsewhere | Train on BUSI (expert masks) + synthetic pictures; use the raw data to test. |
@@ -68,13 +70,14 @@ The working method each time: **measure → find the weakest point → change on
 ```mermaid
 flowchart LR
     subgraph Input
-        Z[(Zenodo raw recordings)] --> CV[convert: align angles]
+        Z[(Zenodo raw recordings)] --> CV[convert: start time per angle]
         S[(Simulator)] --> N[(.npz file)]
         CV --> N
     end
     N --> SRC[RFSource<br/>plays frames like a scanner]
     SRC -- "RF: angles × 128 × samples" --> BF[BeamformOp<br/>IQ + delay-and-sum + log compress]
-    BF -- "picture 256 × 128" --> EN[EnhanceOp<br/>median + bilateral]
+    BF -- "picture 256 × 128" --> MO[MotionOp<br/>optical flow]
+    MO -- "picture + movement" --> EN[EnhanceOp<br/>median + bilateral]
     EN -- "clean picture" --> AI[InferOp<br/>TinyUNet]
     AI -- "lump probability" --> SINK[CollectSink<br/>pictures and video]
 ```
@@ -117,13 +120,17 @@ flowchart TD
 
 The arrival times never change between frames, so they are computed once (the look-up table).
 
-### 7.2 Aligning the real recordings
+### 7.2 Timing the real recordings
 
 The scanner starts its clock before a tilted wave reaches the middle of the probe, by a different
 amount for every angle. The header stores a firing delay per element, counted over the whole
 256-element probe (only the middle 128 are recorded). The beamformer counts time from the middle,
-so each angle's recording is shifted by its delay before it is used
+so each angle gets its own start time (**t0**), worked out from its delays
 (`scripts/convert_zenodo_mat.py`).
+
+For a header without delays, the converter falls back to **autofocus**
+(`src/beamforming/autofocus.py`). Do not trust it on these recordings: it assumes the delays are
+counted over the recorded elements only, and it gave smeared pictures.
 
 The real material also absorbs sound, so deep echoes are weak. The beamformer boosts them by depth
 (**TGC**): 0.5 dB per cm per MHz, down and back up.
@@ -140,6 +147,14 @@ gCNR between the inside of a lump and the ring around it.
 * Each epoch mixes real BUSI images with synthetic pictures, with flips, zooms, crops and
   brightness changes.
 * The best epoch is chosen on **validation** images; the **test** images are scored once, at the end.
+* `--classify` adds a second small output that says benign, malignant or normal
+  (`models/tinyunet_busi.pt`). The live pipeline uses `models/tinyunet.pt`, which only marks lumps.
+* `--arch transformer` builds a second design (TinySegFormer) to compare with the U-Net.
+
+### 7.5 Movement
+
+Optical flow compares each picture with the previous one and reports the middle movement in
+millimetres (`src/motion/flow.py`). `--no-motion` switches it off.
 
 ## 8. Modules
 
@@ -147,7 +162,8 @@ gCNR between the inside of a lump and the ring around it.
 |---|---|
 | `src/config.py` | Physical constants of the probe and scanner |
 | `src/io/` | Open the raw `.mat` recordings and their headers |
-| `src/beamforming/` | Element positions, pixel grid, simple DAS, fast GPU DAS |
+| `src/beamforming/` | Element positions, pixel grid, simple DAS, fast GPU DAS, start-time guessing |
+| `src/motion/` | Movement between pictures (optical flow) |
 | `src/signal/` | Envelope and log compression |
 | `src/enhancement/` | Median, Wiener, bilateral, CLAHE |
 | `src/ai/` | Network, data loading, training, using the trained model |
@@ -242,6 +258,19 @@ Measure quality and speed:
 .\.venv-gpu\Scripts\python.exe -m scripts.benchmark
 ```
 
+One command for the speed test, the classification training and the model comparison (writes
+`docs/results/local_run/summary.md`):
+
+```powershell
+.\.venv-gpu\Scripts\python.exe -m scripts.run_local_suite --workers 6
+```
+
+Save the model in the ONNX format (optional):
+
+```powershell
+.\.venv-gpu\Scripts\python.exe -m scripts.export_onnx
+```
+
 ## 10. Results
 
 Measured on the RTX 5050 laptop. Pictures are 256 × 128 pixels.
@@ -252,12 +281,16 @@ Real recordings, 11 angles:
 
 | How it was run | Time from recording to result | Pictures per second |
 |---|---|---|
-| Fed at a live rate of 30 per second | 30 ms (95 of 100 within 32 ms) | 30 |
-| Fed as fast as possible | 165 ms (pictures wait in line) | 36 |
+| Fed at a live rate of 30 per second, movement tracking on | 62 ms (95 of 100 within 64 ms) | 29.4 |
+| Fed at a live rate of 30 per second, `--no-motion` | 29 ms (95 of 100 within 31 ms) | 29.5 |
+| Fed as fast as possible, movement tracking on | 162 ms (pictures wait in line) | 37 |
 
 So it keeps up with a 30-per-second scanner. Feeding it faster than it can work only makes a queue.
+Movement tracking runs on the CPU and about doubles the delay at a live rate. Each row is one run of
+60 pictures.
 
-Simulated recordings, fewer angles (one picture at a time):
+Simulated recordings, fewer angles (one picture at a time, without movement tracking, which adds
+about 10 ms):
 
 | Angles | Time per picture | Contrast of the cyst (CNR) after cleaning |
 |---|---|---|
@@ -267,9 +300,15 @@ Simulated recordings, fewer angles (one picture at a time):
 
 Three angles give almost all the quality of five.
 
-Stage by stage: beamforming 3 ms (1 angle), 10 ms (5), 24 ms (11); cleaning 0.7 ms; AI 2.7 ms.
-The fast beamformer is about 125 times quicker than the simple NumPy one at 5 angles (a rough
-comparison: the fast one also uses IQ). Full numbers: [`benchmark.json`](results/benchmark.json).
+Stage by stage: beamforming 3 ms (1 angle), 10 ms (5), 24 ms (11); cleaning 1 ms; AI 3.5 ms.
+The fast beamformer is about 135 times quicker than the simple NumPy one at 5 angles (a rough
+comparison: the fast one also uses IQ). Full numbers:
+[`benchmark.json`](results/simulated/benchmark.json).
+
+### Movement
+
+On simulated data, where the tissue moves a known 0.150 mm sideways per picture, the tracker reads
+0.149 mm. On real recordings there is no known answer, so it is **not checked** there.
 
 ### Picture quality
 
@@ -321,6 +360,34 @@ the marks fall:
 
 The difference on BUSI is small. Do not read the bigger network as clearly better.
 
+### Benign, malignant or normal
+
+A second model (`models/tinyunet_busi.pt`, 30 training rounds) also names the type: **benign** (not
+cancer), **malignant** (cancer) or **normal**. On the same 117 unseen BUSI images it was right 77
+times in 100 (balanced accuracy 0.78), and its lump outlines scored Dice 0.60.
+
+| Truly ↓ / it said → | benign | malignant | normal |
+|---|---|---|---|
+| benign (69 images) | 54 | 11 | 4 |
+| malignant (30 images) | 7 | 20 | 3 |
+| normal (18 images) | 0 | 2 | 16 |
+
+**10 of the 30 cancers were called benign or normal.** That is far too many for any real use. Its
+training was also jumpy: the score on made-up pictures collapsed in several rounds before
+recovering. It was not scored on the phantom recordings. The live pipeline does not use it unless
+you add `--ckpt models/tinyunet_busi.pt`.
+
+### U-Net against transformer
+
+Both were trained the same way on made-up pictures only:
+
+| Design | Weights | Dice, made-up pictures | Dice, simulated recordings | Time per picture |
+|---|---|---|---|---|
+| U-Net (`tinyunet_synthetic.pt`) | 121,000 | 0.975 | 0.959 | 2.4 ms |
+| Transformer (`tinysegformer.pt`) | 189,000 | 0.968 | 0.957 | 3.1 ms |
+
+Practically equal, and the U-Net is smaller and faster. This says nothing about real pictures.
+
 ## 11. Limits and what is left
 
 **Most important:** the AI's marks on real recordings cannot be trusted. It learned from finished
@@ -330,6 +397,7 @@ on them, keeping other recordings aside to test on.
 
 Other limits:
 
+* The benign / malignant / normal answer missed 10 of 30 cancers in testing.
 * The real recordings have no expert masks, so they cannot be scored properly.
 * BUSI has no patient IDs, so its test score may be a little too high.
 * The depth boost (TGC) is one fixed number, not measured for this material. It also raises noise
@@ -339,8 +407,8 @@ Other limits:
 * Pictures of 512 × 256 pixels with 5 or more angles need more memory for the stored delays than
   the program allows itself, so it recomputes them every time and is slow (144 ms).
 * The Holoscan version has **never been run**: it needs Linux.
-* MATLAB, GPU Coder and Analog Devices hardware were not used.
-* The brief's optional extras were skipped: motion tracking between pictures, a transformer model
-  to compare against, and a live signal from an ADC.
+* MATLAB, GPU Coder and Analog Devices hardware were not used, so there is no live signal from an ADC.
+* The autofocus that guesses a recording's start time does not work on these recordings. It is only
+  used when a header has no firing delays.
 * Known small issues, not fixed: the smallest group of elements is twice as wide as its setting
   says; very shallow pixels are slightly dim; one unused setting in the AI detector.

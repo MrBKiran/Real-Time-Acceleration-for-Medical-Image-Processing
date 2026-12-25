@@ -1,19 +1,20 @@
-"""Checks the angle alignment used to convert the real Zenodo recordings.
+"""Checks the depth boost and the timing used for the real Zenodo recordings.
 
 ``scripts/convert_zenodo_mat.py`` turns real raw echo recordings (downloaded from the Zenodo
 website) into the file the pipeline reads, so it sits before the pipeline's first stage. These
 tests use made-up numbers, so no download is needed.
 Run from the project folder:  python -m pytest tests/test_real_data.py
 
-Why alignment matters: the probe's *elements* (tiny speaker-microphones) fire one slightly after
+Why timing matters: the probe's *elements* (tiny speaker-microphones) fire one slightly after
 another to tilt the flat wave (the *steering angle*). The recording starts when the first element
 fires, but the beamformer (which turns echoes into a picture) measures time from when the wave
-crosses the middle of the probe, so each angle's recording has to be shifted in time.
+crosses the middle of the probe, so each angle has its own start time (t0).
+The whole conversion, from files to picture, is checked in tests/test_convert_zenodo.py.
 """
 import numpy as np
 import torch
 
-from scripts.convert_zenodo_mat import align, steering_from_delays
+from scripts.convert_zenodo_mat import steering_from_delays
 from src.beamforming.geometry import element_positions
 from src.beamforming.grid import create_grid
 from src.beamforming.torch_das import TorchDAS
@@ -42,15 +43,3 @@ def test_angle_and_centre_delay_are_recovered_from_element_delays():
         assert np.isclose(angle[0], -tilt, atol=1e-6)                 # sign convention of the beamformer
         # The delay at the middle of the probe equals the average firing time.
         assert np.isclose(centre[0], delays.mean(), atol=1e-12)
-
-
-# If this fails: align() shifts recordings by the wrong amount, in the wrong direction, or only by
-# whole samples, which would blur or move the picture.
-def test_align_moves_a_pulse_by_a_fraction_of_a_sample():
-    fs, n = 31.25e6, np.arange(512)           # sampling frequency (per second), sample numbers
-    # A smooth bump (pulse) that peaks at sample number `at`.
-    pulse = lambda at: np.exp(-0.5 * ((n - at) / 4.0) ** 2)
-    # Shift by 10.5 samples: the bump at sample 200 should move earlier, to 189.5.
-    # [None, None] adds the "angle" and "channel" (one element's recording) dimensions.
-    out = align(pulse(200.0)[None, None], np.array([10.5 / fs]), fs)
-    assert np.abs(out[0, 0] - pulse(189.5)).max() < 1e-3

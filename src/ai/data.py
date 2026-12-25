@@ -38,13 +38,15 @@ class SyntheticLesions(Dataset):
 
     # n = how many examples; shape = (rows, columns), the pipeline's picture size; seed = starting point
     # of the random numbers (a different seed gives different pictures); augment = allow random
-    # mirroring; enhance_prob = share of pictures that are cleaned by the enhancement filters (0.7 = 70%).
-    def __init__(self, n=2000, shape=(256, 128), seed=0, augment=True, enhance_prob=0.7):
+    # mirroring; enhance_prob = share of pictures that are cleaned by the enhancement filters (0.7 = 70%);
+    # return_label = also hand out a class label (only needed when training the classifier).
+    def __init__(self, n=2000, shape=(256, 128), seed=0, augment=True, enhance_prob=0.7, return_label=False):
         # The deployed pipeline feeds the model *enhanced* frames, so most training
         # frames go through the same enhancement chain (train/inference match).
         # ("Inference" = using the trained model on a new picture. A "frame" is one picture.)
         self.n, self.shape, self.seed, self.augment, self.enhance_prob = n, shape, seed, augment, enhance_prob
         self._enh = None          # the enhancement filters are only created when first needed
+        self.return_label = return_label      # label -1 = "no class" (ignored by the classification loss)
 
     # PyTorch asks this to find out how many examples there are.
     def __len__(self):
@@ -73,7 +75,9 @@ class SyntheticLesions(Dataset):
         if self.augment and rng.random() < 0.5:
             img, mask = img[:, ::-1].copy(), mask[:, ::-1].copy()
         # [None] adds the channel axis: (H, W) -> (1, H, W). Both are 32-bit decimal numbers.
-        return torch.from_numpy(img)[None], torch.from_numpy(mask.astype(np.float32))[None]
+        out = (torch.from_numpy(img)[None], torch.from_numpy(mask.astype(np.float32))[None])
+        # -1 = a made-up picture with no benign/malignant class, so the classifier skips it.
+        return out + (torch.tensor(-1),) if self.return_label else out
 
 
 class BUSI(Dataset):
@@ -91,11 +95,16 @@ class BUSI(Dataset):
     benign = harmless lump, malignant = cancerous lump, normal = no lump.
     """
 
+    CLASSES = ("benign", "malignant", "normal")
+
     # root = the dataset folder; shape = (rows, columns) to resize to; crop_w = output width when
-    # augmenting; indices = which pictures to keep (used to make the train/validation/test parts).
-    def __init__(self, root, shape=(256, 256), classes=("benign", "malignant", "normal"),
-                 augment=False, crop_w=128, indices=None):
+    # augmenting; indices = which pictures to keep (used to make the train/validation/test parts);
+    # return_label = also hand out the class number; crop_prob = how often to cut a strip out.
+    def __init__(self, root, shape=(256, 256), classes=CLASSES,
+                 augment=False, crop_w=128, indices=None, return_label=False, crop_prob=0.7):
         self.shape, self.augment, self.crop_w = shape, augment, crop_w
+        self.return_label, self.crop_prob = return_label, crop_prob
+        self.classes = tuple(classes)
         # Build a list with one entry per picture: (picture file, its mask files, folder name).
         items = []
         for cls in classes:
@@ -150,8 +159,8 @@ class BUSI(Dataset):
             # The pipeline's pictures are narrower (128 columns) than these (256), so make them 128 wide.
             # All examples in a batch must have the same shape, or they cannot be stacked together.
             if self.crop_w and w > self.crop_w:               # always output (h, crop_w) so batches collate
-                # 70% of the time: cut out a random strip 128 columns wide (it may miss the lump).
-                if rng.random() < 0.7:
+                # Usually (crop_prob): cut out a random strip 128 columns wide (it may miss the lump).
+                if rng.random() < self.crop_prob:
                     x0 = int(rng.integers(0, w - self.crop_w + 1))
                     img, m = img[:, x0:x0 + self.crop_w], m[:, x0:x0 + self.crop_w]
                 else:                                           # whole image squeezed to the pipeline aspect
@@ -165,4 +174,9 @@ class BUSI(Dataset):
         # np.ascontiguousarray makes a tidy copy in memory, which PyTorch needs after mirroring.
         img = normalize_bmode(np.ascontiguousarray(img, dtype=np.float32))
         # (H, W) -> (1, H, W). With the default settings W is 128 when augmenting and 256 otherwise.
-        return torch.from_numpy(img)[None], torch.from_numpy(np.ascontiguousarray(m))[None]
+        out = (torch.from_numpy(img)[None], torch.from_numpy(np.ascontiguousarray(m))[None])
+        return out + (torch.tensor(self.classes.index(cls)),) if self.return_label else out
+
+    # The class number of every picture, in order (0 benign, 1 malignant, 2 normal).
+    def labels(self):
+        return [self.classes.index(c) for _, _, c in self.items]

@@ -93,7 +93,7 @@ if HAVE_HOLOSCAN:
 
     # The whole line: creates the Holoscan stations and connects them.
     class UltrasoundApp(Application):
-        # ops = the [beamform, enhance, inference, sink] stations from operators.py.
+        # ops = the [beamform, motion, enhance, inference, sink] stations from operators.py.
         def __init__(self, frames, ops, n_frames=200):
             super().__init__()
             self._frames, self._ops, self._n = frames, ops, n_frames
@@ -102,14 +102,14 @@ if HAVE_HOLOSCAN:
             # Holoscan calls compose() to build the line. CountCondition stops the source after
             # n_frames frames.
             src = RFSourceOp(self, self._frames, CountCondition(self, self._n), name="rf_source")
-            bf, enh, inf, sink = self._ops
-            bf_, enh_, inf_ = (_Wrap(self, o, name=o.name) for o in (bf, enh, inf))
+            *procs, sink = self._ops                       # e.g. beamform, motion, enhance, inference | sink
+            wrapped = [_Wrap(self, o, name=o.name) for o in procs]
             sink_ = SinkOp(self, sink, name="sink")
             # Connect each station's exit to the next station's entrance.
-            self.add_flow(src, bf_, {("rf", "in")})
-            self.add_flow(bf_, enh_, {("out", "in")})
-            self.add_flow(enh_, inf_, {("out", "in")})
-            self.add_flow(inf_, sink_, {("out", "in")})
+            self.add_flow(src, wrapped[0], {("rf", "in")})
+            for a_, b_ in zip(wrapped, wrapped[1:]):
+                self.add_flow(a_, b_, {("out", "in")})
+            self.add_flow(wrapped[-1], sink_, {("out", "in")})
 
 
 # What happens when the file is run from the command line.

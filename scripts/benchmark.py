@@ -1,6 +1,6 @@
 """Latency / throughput benchmarks for every stage.
 
-    python -m scripts.benchmark --out docs/results/benchmark.json
+    python -m scripts.benchmark --out docs/results/simulated/benchmark.json
 
 Run it from the project folder. It times beamforming, enhancement and AI inference one at a time
 on made-up (random) data, so it needs no recordings and no trained model. It is a measuring tool
@@ -21,7 +21,7 @@ import numpy as np
 import torch
 
 from scripts.common import grid, simulate_sequence
-from src.ai.model import TinyUNet, n_params
+from src.ai.model import ARCHS, build_model, n_params
 from src.beamforming.compound import coherent_compound
 from src.beamforming.geometry import element_positions
 from src.beamforming.torch_das import TorchDAS, get_device
@@ -30,7 +30,7 @@ from src.metrics import Timer
 
 # Options: output file, which processor to use, and how many times to repeat each measurement.
 ap = argparse.ArgumentParser()
-ap.add_argument("--out", default="docs/results/benchmark.json")
+ap.add_argument("--out", default="docs/results/simulated/benchmark.json")
 ap.add_argument("--device", default="auto")
 ap.add_argument("--reps", type=int, default=15)
 a = ap.parse_args()
@@ -104,24 +104,27 @@ enh["chain_median_bilateral"] = bench(lambda: F.Enhancer()(img_t))
 enh["chain_median_bilateral_clahe"] = bench(lambda: F.Enhancer(["median", "bilateral", "clahe"])(img_t))
 res["enhancement"] = enh
 
-# --- inference ---
-# Inference = running the AI model on a picture. TinyUNet is the small network used; here its
-# weights (adjustable numbers) are untrained, which is fine for measuring speed. Its width is read
-# from the trained model, so the network timed here is the size that is really used.
+# --- inference (every architecture) ---
+# Inference = running the AI model on a picture. Both designs are timed: the U-Net (CNN) and the small
+# transformer. Their weights (adjustable numbers) are untrained here, which is fine for measuring
+# speed. The U-Net's width is read from the trained model, so the size timed is the size really used.
 base = torch.load("models/tinyunet.pt", map_location="cpu", weights_only=True).get("base", 8)
-m = TinyUNet(base=base).to(dev).eval()        # eval = "use the model, do not train it" mode
+inf = {}
 x = torch.rand(1, 1, 256, 128, device=dev)    # (pictures, grey layers, rows, columns)
-with torch.no_grad():                         # skip the bookkeeping needed only for training
-    inf = {"params": n_params(m), "batch1": bench(lambda: m(x))}
-    # A batch is several pictures processed together; throughput = pictures per second.
-    xb = torch.rand(8, 1, 256, 128, device=dev)
-    r8 = bench(lambda: m(xb))
-    inf["batch8"] = r8
-    inf["throughput_fps_batch8"] = 8 / (r8["mean_ms"] / 1e3)
-    # On a GPU also try FP16: 16-bit numbers instead of 32-bit.
-    if dev.type == "cuda":
-        mh = TinyUNet(base=base).to(dev).eval().half()
-        inf["batch1_fp16"] = bench(lambda: mh(x.half()))
+# A batch is several pictures processed together; throughput = pictures per second.
+xb = torch.rand(8, 1, 256, 128, device=dev)
+for arch in ARCHS:
+    m = build_model(arch, base=base).to(dev).eval()   # eval = "use the model, do not train it" mode
+    with torch.no_grad():                             # skip the bookkeeping needed only for training
+        r = {"params": n_params(m), "batch1": bench(lambda: m(x))}
+        r8 = bench(lambda: m(xb))
+        r["batch8"] = r8
+        r["throughput_fps_batch8"] = 8 / (r8["mean_ms"] / 1e3)
+        # On a GPU also try FP16: 16-bit numbers instead of 32-bit.
+        if dev.type == "cuda":
+            mh = build_model(arch, base=base).to(dev).eval().half()
+            r["batch1_fp16"] = bench(lambda: mh(x.half()))
+    inf[arch] = r
 res["inference"] = inf
 # Save the results (JSON, a plain-text format for named values) and show them on screen.
 Path(a.out).parent.mkdir(parents=True, exist_ok=True)

@@ -8,8 +8,9 @@ result to it and passes it on:
 
     RFSource    -> "idx" (frame number), "rf" (raw echo recordings)
     BeamformOp  -> "env" (echo strength), "bmode_raw" (grey picture)
+    MotionOp    -> "motion_mm" (how far the tissue moved since the previous picture)
     EnhanceOp   -> "bmode" (cleaned grey picture)
-    InferOp     -> "prob" (the AI's map of suspected lumps)
+    InferOp     -> "prob" (the AI's map of suspected lumps), and "class_prob" with a classifier
     CollectSink -> keeps copies of the pictures for display
 """
 from __future__ import annotations
@@ -108,8 +109,39 @@ class InferOp(Operator):
         self.det(torch.zeros(256, 128))
 
     def compute(self, f):
-        # For every pixel, a number from 0 to 1: how strongly the model thinks it is lesion.
-        f["prob"] = self.det(f["bmode"])
+        # For every pixel, a number from 0 to 1: how strongly the model thinks it is lesion. A model
+        # trained with --classify also says benign / malignant / normal ("class_prob").
+        if getattr(self.det, "classes", None):
+            f["prob"], f["class_prob"] = self.det.segment_and_classify(f["bmode"])
+        else:
+            f["prob"] = self.det(f["bmode"])
+        return f
+
+
+class MotionOp(Operator):
+    """Speckle-tracking motion estimate between consecutive frames (optical flow).
+
+    Adds ``motion_mm`` = (lateral, axial) displacement since the previous frame.
+    Runs on the raw (unfiltered) B-mode: speckle is the pattern being tracked.
+    """
+    # Lateral = sideways, axial = in depth. "Speckle tracking": the grain in the picture moves with the
+    # tissue, so following the grain from one picture to the next shows how the tissue (or probe) moved.
+    name = "motion"
+
+    # dx_mm, dz_mm: the size of one pixel in millimetres (sideways, depth).
+    def __init__(self, dx_mm, dz_mm, key="bmode_raw"):
+        self.dx, self.dz, self.key = dx_mm, dz_mm, key
+        self._prev = None          # the previous picture
+
+    def setup(self):
+        self._prev = None          # a new run starts without a previous picture
+
+    def compute(self, f):
+        from src.motion.flow import bulk_motion, dense_flow
+        cur = f[self.key].detach().cpu().numpy()
+        # The first picture has nothing to compare with, so it reports no movement.
+        f["motion_mm"] = (0.0, 0.0) if self._prev is None else bulk_motion(dense_flow(self._prev, cur), self.dx, self.dz)
+        self._prev = cur
         return f
 
 
@@ -124,7 +156,8 @@ class CollectSink(Operator):
 
     def compute(self, f):
         if f["idx"] % self.keep_every == 0:       # is this one of the frames to keep?
-            out = {"idx": f["idx"]}
+            # .get() gives None when that station was not in the line.
+            out = {"idx": f["idx"], "motion_mm": f.get("motion_mm"), "class_prob": f.get("class_prob")}
             # Keep just the pictures to be shown. With to_cpu, move them from GPU memory to
             # ordinary memory as NumPy arrays (a tensor is an array that can live on the GPU,
             # the graphics processor).

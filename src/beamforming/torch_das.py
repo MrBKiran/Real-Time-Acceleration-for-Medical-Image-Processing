@@ -78,8 +78,13 @@ class TorchDAS:
         assert mode in ("iq", "rf")
         self.mode, self.fc = mode, float(fc)
         self.device = get_device(device)
-        self.fs, self.c, self.t0 = float(fs), float(c), float(t0)
+        self.fs, self.c = float(fs), float(c)
         self.angles = np.asarray(angles_deg, float)                 # (na,)
+        # t0 = time (s) of the first recorded sample, counted from the moment the flat wave crosses the
+        # middle of the probe. Either one number for all angles, or one number per angle (real
+        # recordings start at a different moment for each tilt).
+        self.t0s = np.broadcast_to(np.asarray(t0, float), self.angles.shape).copy()     # (na,)
+        self.t0 = float(self.t0s.mean())
         self.nz, self.nx = X.shape
         ex = np.asarray(element_x, np.float64)                      # (nch,)
         self.nch = ex.size
@@ -116,8 +121,8 @@ class TorchDAS:
         # Subtracting t0 and multiplying by fs turns a time into a position (sample number) in the
         # recording. Result: a list of na tensors, each (nz,nx).
         self.tx_samples = [
-            ((torch.as_tensor(transmit_delay_plane_wave(X, Z, a, c), dtype=torch.float32, device=dev) - t0) * fs)
-            for a in self.angles
+            ((torch.as_tensor(transmit_delay_plane_wave(X, Z, a, c), dtype=torch.float32, device=dev) - ta) * fs)
+            for a, ta in zip(self.angles, self.t0s)
         ]
         if mode == "iq":
             # Design a low-pass filter (lets slow changes through, blocks fast ones) for _demod to use.
@@ -160,7 +165,7 @@ class TorchDAS:
             # the same point would not line up.
             # s / fs + t0 = the delay in seconds again; times fc = how many wiggles that is. Only the
             # fraction of the last wiggle matters. double() = 64-bit numbers, for accuracy.
-            cycles = self.fc * (s.double() / self.fs + self.t0)       # absolute time -> carrier phase
+            cycles = self.fc * (s.double() / self.fs + self.t0s[ia])  # absolute time -> carrier phase
             ph = 2 * np.pi * (cycles - torch.floor(cycles))           # as an angle in radians, 0 to 2 pi
             # polar() builds a complex number from a size (the weight) and an angle (the phase).
             # In the formula on the right, j marks the second part of a complex number, tau is the delay.
@@ -185,18 +190,22 @@ class TorchDAS:
         #   2. low-pass filter both results to throw the fast copy away;
         #   3. join them as the two parts of a complex number: I (cosine part) and Q (sine part).
         ns = rf.shape[-1]
-        # Time of every sample in seconds, on the same clock as the delays (the first one is at t0).
-        t = torch.arange(ns, device=self.device, dtype=torch.float64) / self.fs + self.t0      # (ns,)
+        # Time of every sample in seconds, on the same clock as the delays. Each angle has its own start
+        # time t0, so this is one row of times per angle: (na,1,ns).
+        t0 = torch.as_tensor(self.t0s, dtype=torch.float64, device=self.device).view(-1, 1, 1)
+        t = torch.arange(ns, device=self.device, dtype=torch.float64).view(1, 1, -1) / self.fs + t0
         # Angle of the reference wave at each of those times (whole turns are dropped for accuracy).
         cyc = self.fc * t
-        ph = (2 * np.pi * (cyc - torch.floor(cyc))).float()                                   # (ns,)
-        # Treat every channel of every angle as its own one-line signal, the form conv1d wants.
-        x = rf.reshape(-1, 1, ns)                                     # (na*nch, 1, ns)
+        ph = (2 * np.pi * (cyc - torch.floor(cyc))).float()                                   # (na,1,ns)
+        # Mix, then treat every channel of every angle as its own one-line signal, the form conv1d wants.
+        mix_re = (rf * torch.cos(ph)).reshape(-1, 1, ns)              # (na*nch, 1, ns)
+        mix_im = (-rf * torch.sin(ph)).reshape(-1, 1, ns)
         # Extend both ends by repeating the edge value, so that filtering does not shorten the signal.
         pad = self._lp.shape[-1] // 2
+        F_ = torch.nn.functional
         # conv1d slides the filter along each signal. re = cosine (I) part, im = sine (Q) part.
-        re = torch.nn.functional.conv1d(torch.nn.functional.pad(x * torch.cos(ph), (pad, pad), mode="replicate"), self._lp)
-        im = torch.nn.functional.conv1d(torch.nn.functional.pad(-x * torch.sin(ph), (pad, pad), mode="replicate"), self._lp)
+        re = F_.conv1d(F_.pad(mix_re, (pad, pad), mode="replicate"), self._lp)
+        im = F_.conv1d(F_.pad(mix_im, (pad, pad), mode="replicate"), self._lp)
         # Mixing halves the strength, so multiply by 2. Then back to (na,nch,ns), now complex numbers.
         return (2 * torch.complex(re, im)).reshape(rf.shape)
 
@@ -233,6 +242,26 @@ class TorchDAS:
             out += (s0 * w2[..., 0] + s1 * w2[..., 1]).sum(-1) * self.inv_wsum
         # Compounding: average over the angles.
         return out / na
+
+    @torch.no_grad()
+    def angle_images(self, rf):
+        """Per-angle (uncompounded) images, shape (n_angles, nz, nx); used by the t0 autofocus."""
+        # The same steps as __call__, but the pictures of the separate angles are kept side by side
+        # instead of being averaged, so that the autofocus can check how well they agree.
+        rf = torch.as_tensor(rf, dtype=torch.float32, device=self.device)
+        if rf.ndim == 4:
+            rf = rf[:, 0]
+        na, nch, ns = rf.shape
+        if self._ns != ns:
+            self._build_lut(ns)
+        data = self._demod(rf) if self.mode == "iq" else rf
+        out = []
+        for ia in range(na):
+            flat = data[ia].T.contiguous().reshape(-1)
+            idx, w2 = self._lut[ia] if self._lut is not None else self._prep(ia, ns)
+            s0, s1 = torch.take(flat, idx), torch.take(flat, idx + self.nch)
+            out.append((s0 * w2[..., 0] + s1 * w2[..., 1]).sum(-1) * self.inv_wsum)
+        return torch.stack(out)
 
     def envelope(self, rf):
         """Envelope image regardless of mode (Hilbert along z for rf mode)."""

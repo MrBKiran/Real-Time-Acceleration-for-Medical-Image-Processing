@@ -25,7 +25,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from scripts.common import load_npz, make_das
+from scripts.common import load_npz, make_das, pick_angles
 from src.ai.infer import LesionDetector
 from src.enhancement.filters import Enhancer
 from src.metrics import cnr, gcnr
@@ -63,7 +63,7 @@ def wire_quality(path, device, out):
     for n in (1, 3, 5, 11, n_all):
         # n angles spread evenly over the recorded ones (the straight-ahead one if n == 1)
         sel = np.round(np.linspace(0, n_all - 1, n)).astype(int) if n > 1 else [n_all // 2]
-        das, X, Z = make_das(dict(d, angles=d["angles"][sel]), device=device)
+        das, X, Z = make_das(pick_angles(d, sel), device=device)
         inside, ring = cyst_masks(X, Z)
         # Only the first recording: the cyst position above was picked on it, and the other recordings
         # show other parts of the block.

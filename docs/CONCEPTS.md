@@ -117,6 +117,8 @@ the picked values line up and the sum is large. If nothing is there, they cancel
 | **f-number** | `depth / width of elements used`. We use 1.5: shallow pixels use few elements, deep pixels use more. |
 | **Interpolation** | The arrival time usually falls between two samples, so we blend them. |
 | **LUT** (look-up table) | Delays depend only on geometry, not on the patient, so we compute them once and reuse them for every frame. |
+| **t0** | The moment a recording started, counted from when the wave crossed the middle of the probe. Different for every tilt. Get it wrong and the picture smears. |
+| **Autofocus** | Guessing t0 by trying many values and keeping the one where pictures from different tilts agree best. It worked on simulated data and failed on our real recordings, so the values stored in the header are used. |
 | **IQ demodulation** | A trick that strips off the fast 7.8 MHz wiggle and keeps only the slowly changing strength and timing. It lets us use a coarser grid, so it is much cheaper. Each value is then a pair of numbers (a **complex number**): the pair's size is the echo strength, its angle (the **phase**) is the timing within a wiggle. Before adding elements the right phase is put back, so true echoes line up. |
 
 **Search:** "delay and sum beamforming explained", "receive apodization f-number", "IQ demodulation".
@@ -163,6 +165,24 @@ How do we know it helped? Compare a region **inside** a lump with the ring **aro
 
 **Code:** `src/enhancement/filters.py`, `src/metrics.py`.
 
+### Following movement between pictures
+
+The hand holding the probe moves, and so does the body. Because the speckle grain moves along with
+the tissue, we can measure that movement by finding where each small patch of one picture went in
+the next one.
+
+| Term | Plain meaning |
+|---|---|
+| **Motion estimation** | Working out how far things moved from one picture to the next. |
+| **Optical flow** | A method that gives a small arrow (direction and distance) for every pixel. |
+| **Speckle tracking** | Optical flow that follows the ultrasound grain. |
+| **Lateral / axial** | Sideways / in depth. |
+| **Median** | The middle value. The middle arrow is the overall movement, and a few wild arrows do not disturb it. |
+
+**Search:** "optical flow Farneback", "ultrasound speckle tracking".
+
+**Code:** `src/motion/flow.py`.
+
 ## 8. Teaching a computer to find lumps: AI
 
 | Term | Plain meaning |
@@ -186,8 +206,14 @@ How do we know it helped? Compare a region **inside** a lump with the ring **aro
 | **Synthetic data / simulation** | Pictures made by a program, so the correct answer is known exactly. |
 | **Dice score** | `2 × overlap / (size of guess + size of truth)`. 1 = perfect, 0 = no overlap. **IoU** is a stricter cousin: overlap ÷ total area covered. |
 
+| **Head** | A small extra part on a network that answers one more question. Ours can also say **benign** (not cancer), **malignant** (cancer) or **normal**. |
+| **Balanced accuracy** | The share of correct answers, worked out per group and then averaged, so a large group cannot hide failure on a small one. |
+| **Confusion matrix** | A table of true group against guessed group: shows which ones get mixed up. |
+| **Transformer** | A second network design that can relate far-apart parts of a picture. Ours is **TinySegFormer**, compared against the U-Net. |
+
 **Search:** "convolutional neural network visual explanation", "U-Net paper Ronneberger 2015",
-"train validation test split", "Dice coefficient".
+"train validation test split", "Dice coefficient", "confusion matrix balanced accuracy",
+"SegFormer".
 
 **Code:** `src/ai/model.py` (the network), `src/ai/data.py` (the examples), `src/ai/train.py`
 (the learning loop), `src/ai/infer.py` (using it).
@@ -225,6 +251,8 @@ How do we know it helped? Compare a region **inside** a lump with the ring **aro
 | **`.mat`, `.npz`** | File formats holding arrays (MATLAB / NumPy). |
 | **Notebook** (`.ipynb`) | Code and pictures in one page, run cell by cell. |
 | **Test** | Code that checks other code still does what it should. |
+| **CI** (continuous integration) | A computer at GitHub that runs the tests every time new code is uploaded (`.github/workflows/tests.yml`). |
+| **Branch / merge / pull request** | A separate line of work / joining two lines / asking for your line to be joined to the main one, so it can be reviewed first. |
 | **ONNX** | A common file format for moving a trained model between tools. |
 
 ## 11. A study path: learn it as if you built it

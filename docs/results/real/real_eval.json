@@ -7,27 +7,27 @@
    "gcnr_enhanced": 1.0
   },
   "3": {
-   "cnr": 2.393,
-   "gcnr": 0.919,
-   "cnr_enhanced": 5.95,
+   "cnr": 2.408,
+   "gcnr": 0.917,
+   "cnr_enhanced": 5.965,
    "gcnr_enhanced": 1.0
   },
   "5": {
-   "cnr": 2.699,
+   "cnr": 2.71,
    "gcnr": 0.948,
-   "cnr_enhanced": 6.204,
+   "cnr_enhanced": 6.252,
    "gcnr_enhanced": 1.0
   },
   "11": {
-   "cnr": 3.192,
-   "gcnr": 0.971,
-   "cnr_enhanced": 6.866,
+   "cnr": 3.203,
+   "gcnr": 0.97,
+   "cnr_enhanced": 6.861,
    "gcnr_enhanced": 1.0
   },
   "75": {
-   "cnr": 3.883,
-   "gcnr": 0.98,
-   "cnr_enhanced": 5.977,
+   "cnr": 3.885,
+   "gcnr": 0.979,
+   "cnr_enhanced": 5.962,
    "gcnr_enhanced": 1.0
   }
  },

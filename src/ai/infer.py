@@ -14,7 +14,7 @@ Words used here:
 import numpy as np
 import torch
 
-from src.ai.model import TinyUNet
+from src.ai.model import build_model
 from src.ai.normalize import normalize_bmode
 
 
@@ -34,10 +34,14 @@ class LesionDetector:
         # Load the trained weights. weights_only=True: read only numbers and simple data, never run
         # code that might be hidden in the file.
         state = torch.load(ckpt, map_location=self.device, weights_only=True)
-        # Build an empty network of the saved width ("base"; older files are 8), move it to the chosen
-        # device and switch to "eval" (use, not train) mode, in which it behaves the same way for
-        # every picture.
-        self.model = TinyUNet(base=state.get("base", 8)).to(self.device).eval()
+        # The file also says which design it is ("arch"), how wide ("base"; older files are 8) and
+        # whether it has a classification head ("n_classes").
+        n_classes = state.get("n_classes", 0)
+        self.classes = list(state.get("classes", [])) if n_classes else []
+        self.arch = state.get("arch", "unet")
+        # Build an empty network like that, move it to the chosen device and switch to "eval" (use, not
+        # train) mode, in which it behaves the same way for every picture.
+        self.model = build_model(self.arch, n_classes, state.get("base", 8)).to(self.device).eval()
         # Training saves a dictionary with the weights under "state"; a file of bare weights works too.
         self.model.load_state_dict(state["state"] if "state" in state else state)
         # FP16 is only switched on when running on a GPU.
@@ -59,6 +63,20 @@ class LesionDetector:
         # Network output is (1, 1, H, W) logits; sigmoid makes them probabilities; [0, 0] removes the two
         # extra axes, giving (H, W). .float() returns to 32-bit numbers. The result stays on the device.
         return torch.sigmoid(self.model(x))[0, 0].float()
+
+    @torch.no_grad()
+    def segment_and_classify(self, img):
+        """(probability map, {class: probability}) - needs a checkpoint trained with --classify."""
+        if not self.classes:
+            return self(img), None
+        x = normalize_bmode(torch.as_tensor(img, dtype=torch.float32, device=self.device))[None, None]
+        if self.half:
+            x = x.half()
+        # One pass through the network gives both the mask scores and the class scores. softmax turns
+        # the class scores into probabilities that add up to 1.
+        seg, cl = self.model.forward_both(x)
+        p = torch.softmax(cl.float(), 1)[0].tolist()
+        return torch.sigmoid(seg)[0, 0].float(), dict(zip(self.classes, p))
 
     # "staticmethod": needs no model, so it works on any probability map.
     @staticmethod
