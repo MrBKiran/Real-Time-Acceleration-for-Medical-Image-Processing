@@ -1,0 +1,17 @@
+{
+ "raw": {
+  "dice": 0.9707877525980821,
+  "iou": 0.943242690750099
+ },
+ "enhanced": {
+  "dice": 0.9709042785447517,
+  "iou": 0.9434694400692815
+ },
+ "lesion_recall_enhanced": {
+  "anechoic cyst": 0.9992431837684732,
+  "hypoechoic": 0.9942005646882519,
+  "hyperechoic": 0.9454207752153566
+ },
+ "mean_detections_per_frame": 3.0833333333333335,
+ "true_lesions_per_frame": 3
+}

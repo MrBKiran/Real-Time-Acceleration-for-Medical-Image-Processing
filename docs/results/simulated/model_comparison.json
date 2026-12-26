@@ -1,0 +1,38 @@
+{
+ "unet": {
+  "checkpoint": "models/tinyunet_synthetic.pt",
+  "params": 121033,
+  "epochs_trained": 10,
+  "best_epoch": null,
+  "in_distribution_dice": 0.97498914901833,
+  "cross_simulator_dice_enhanced": 0.958694151360853,
+  "cross_simulator_dice_raw": 0.9597355715088246,
+  "lesion_recall_enhanced": {
+   "anechoic cyst": 1.0,
+   "hypoechoic": 0.999915994623656,
+   "hyperechoic": 0.9270298737822761
+  },
+  "detections_per_frame": 3.0,
+  "latency_ms_batch1": 2.3579733332856754,
+  "latency_p95_ms": 2.519635000226117,
+  "device": "cuda"
+ },
+ "transformer": {
+  "checkpoint": "models/tinysegformer.pt",
+  "params": 189409,
+  "epochs_trained": 10,
+  "best_epoch": 10,
+  "in_distribution_dice": 0.9679029366745218,
+  "cross_simulator_dice_enhanced": 0.9571849026774691,
+  "cross_simulator_dice_raw": 0.9580808989405072,
+  "lesion_recall_enhanced": {
+   "anechoic cyst": 1.0,
+   "hypoechoic": 0.9996634671349893,
+   "hyperechoic": 0.9606314752282435
+  },
+  "detections_per_frame": 3.0,
+  "latency_ms_batch1": 3.1123199997940296,
+  "latency_p95_ms": 3.4309599994230666,
+  "device": "cuda"
+ }
+}
