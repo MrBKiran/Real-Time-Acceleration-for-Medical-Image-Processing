@@ -14,7 +14,7 @@ import torch
 
 from src.enhancement import filters as F
 from src.metrics import cnr, dice, gcnr, ring_mask
-from src.simulation.ultrasound import fast_bmode_phantom
+from src.simulation.ultrasound import fast_bmode_phantom, layered_phantom
 
 
 # Helper (not a test): a small fake ultrasound picture (128 rows x 96 columns, grey values 0 to 1)
@@ -23,6 +23,15 @@ def _img():
     rng = np.random.default_rng(1)        # fixed starting value: the same picture every run
     img, mask, env = fast_bmode_phantom(128, 96, n_lesions=1, rng=rng)
     return img, mask.astype(bool)
+
+
+# If this fails: the fake pictures the AI learns from are broken (wrong size, or no usable lump).
+def test_layered_phantom_has_a_visible_lump():
+    for seed in range(5):
+        img, mask, _ = layered_phantom(n_lesions=1, rng=np.random.default_rng(seed))
+        assert img.shape == mask.shape == (256, 128)
+        assert 0.0 <= img.min() and img.max() <= 1.0 and 0 < mask.sum() < mask.size // 4
+    assert layered_phantom(n_lesions=0, rng=np.random.default_rng(0))[1].sum() == 0
 
 
 # If this fails: the fast filters used in the pipeline no longer do what the trusted versions do.

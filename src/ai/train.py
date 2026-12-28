@@ -163,6 +163,8 @@ def main(argv=None):
                     help="also train a benign/malignant/normal head (needs BUSI)")
     ap.add_argument("--cls-weight", type=float, default=0.5, help="weight of the classification loss")
     ap.add_argument("--n", type=int, default=1500, help="synthetic samples per epoch pool")
+    ap.add_argument("--style", choices=["speckle", "layered", "mix"], default="speckle",
+                    help="kind of fake training pictures; layered = more like the real recordings")
     ap.add_argument("--busi-fraction", type=float, default=0.5,
                     help="with --data all: share of each epoch drawn from BUSI (oversampled)")
     ap.add_argument("--val-frac", type=float, default=0.15)
@@ -201,7 +203,7 @@ def main(argv=None):
     vals = {}
     class_w = None
     if a.data == "synthetic":
-        train_ds = SyntheticLesions(a.n, seed=1)
+        train_ds = SyntheticLesions(a.n, seed=1, style=a.style)
         # A different seed gives different pictures from the training ones. No mirroring, and always
         # enhanced (cleaned), like the pictures in the real pipeline.
         vals["synthetic"] = SyntheticLesions(max(100, a.n // 8), seed=2, augment=False, enhance_prob=1.0)
@@ -220,7 +222,7 @@ def main(argv=None):
             train_ds, sampler = busi_tr, None
         else:
             # "all": join real and fake training pictures into one long list.
-            syn = SyntheticLesions(a.n, seed=1, return_label=a.classify)
+            syn = SyntheticLesions(a.n, seed=1, return_label=a.classify, style=a.style)
             train_ds = ConcatDataset([busi_tr, syn])
             # A "sampler" decides which pictures are picked in each epoch. Each picture gets a chance of
             # being picked (a "sampling weight", nothing to do with the network's weights), set so

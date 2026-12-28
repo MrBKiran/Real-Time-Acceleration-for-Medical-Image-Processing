@@ -205,6 +205,8 @@ the next one.
 | **Domain randomisation** | Training on wildly varied fake pictures so real ones look like just another variation. |
 | **Synthetic data / simulation** | Pictures made by a program, so the correct answer is known exactly. |
 | **Dice score** | `2 × overlap / (size of guess + size of truth)`. 1 = perfect, 0 = no overlap. **IoU** is a stricter cousin: overlap ÷ total area covered. |
+| **Sensitivity and false alarms** | Sensitivity: of the lumps that are there, how many are found. False alarm: a mark where there is nothing. Making a model catch more often makes it cry wolf more, so report both. |
+| **Ground truth** | The answer you score against. It is only as good as whoever drew it: ours, on the real recordings, was outlined by eye. |
 
 | **Head** | A small extra part on a network that answers one more question. Ours can also say **benign** (not cancer), **malignant** (cancer) or **normal**. |
 | **Balanced accuracy** | The share of correct answers, worked out per group and then averaged, so a large group cannot hide failure on a small one. |

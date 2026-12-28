@@ -33,19 +33,25 @@
  },
  "lesion_phantom": {
   "frames_with_detection": {
-   "hyper_lesion": "16/24",
-   "hypo_lesion": "11/22",
-   "no_lesion": "1/14"
+   "hyper_lesion": "22/24",
+   "hypo_lesion": "19/22",
+   "no_lesion": "8/14"
   },
   "per_folder": {
-   "hyper_lesion": "9/10",
-   "hyper_lesion2": "0/7",
+   "hyper_lesion": "8/10",
+   "hyper_lesion2": "7/7",
    "hyper_lesion3": "7/7",
-   "hypo_lesion": "0/7",
-   "hypo_lesion2": "4/8",
+   "hypo_lesion": "6/7",
+   "hypo_lesion2": "6/8",
    "hypo_lesion3": "7/7",
-   "no_lesion": "0/8",
-   "no_lesion2": "1/6"
+   "no_lesion": "5/8",
+   "no_lesion2": "3/6"
+  },
+  "judged_by_outline": {
+   "lumps_found": "34/40",
+   "mean_dice_on_lumps": 0.646,
+   "false_marks_per_picture": 0.39,
+   "lesion_free_pictures_left_clean": "6/14"
   }
  }
 }
