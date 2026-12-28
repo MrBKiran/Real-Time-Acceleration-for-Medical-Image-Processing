@@ -15,9 +15,25 @@ import numpy as np
 import torch
 
 from scripts.convert_zenodo_mat import steering_from_delays
+from scripts.evaluate_real import score_marks
 from src.beamforming.geometry import element_positions
 from src.beamforming.grid import create_grid
 from src.beamforming.torch_das import TorchDAS
+
+
+# If this fails: the score for WHERE the AI points is wrong.
+def test_marks_are_judged_by_where_they_are():
+    truth = np.zeros((64, 64), bool)
+    truth[10:30, 10:30] = True
+    on_lump = truth.astype(float)
+    elsewhere = np.zeros((64, 64))
+    elsewhere[40:60, 40:60] = 1.0
+    assert score_marks(on_lump, truth) == (True, 1.0, 0)
+    assert score_marks(elsewhere, truth) == (False, 0.0, 1)          # a mark, but in the wrong place
+    assert score_marks(elsewhere * 0, truth * False) == (False, 1.0, 0)   # no lump, nothing marked
+    speck = np.zeros((64, 64))
+    speck[0:3, 0:3] = 1.0                                             # too small to count
+    assert score_marks(speck, truth) == (False, 0.0, 0)
 
 
 # If this fails: deep parts of real pictures are boosted by the wrong amount (TGC).

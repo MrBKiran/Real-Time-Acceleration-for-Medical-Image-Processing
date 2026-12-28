@@ -26,7 +26,7 @@ import torch
 from torch.utils.data import Dataset
 
 from src.ai.normalize import normalize_bmode
-from src.simulation.ultrasound import fast_bmode_phantom
+from src.simulation.ultrasound import fast_bmode_phantom, layered_phantom
 
 
 class SyntheticLesions(Dataset):
@@ -39,8 +39,11 @@ class SyntheticLesions(Dataset):
     # n = how many examples; shape = (rows, columns), the pipeline's picture size; seed = starting point
     # of the random numbers (a different seed gives different pictures); augment = allow random
     # mirroring; enhance_prob = share of pictures that are cleaned by the enhancement filters (0.7 = 70%);
-    # return_label = also hand out a class label (only needed when training the classifier).
-    def __init__(self, n=2000, shape=(256, 128), seed=0, augment=True, enhance_prob=0.7, return_label=False):
+    # return_label = also hand out a class label (only needed when training the classifier);
+    # style = which fake pictures: "speckle" (plain), "layered" (more like the real recordings) or "mix".
+    def __init__(self, n=2000, shape=(256, 128), seed=0, augment=True, enhance_prob=0.7, return_label=False,
+                 style="speckle"):
+        self.style = style
         # The deployed pipeline feeds the model *enhanced* frames, so most training
         # frames go through the same enhancement chain (train/inference match).
         # ("Inference" = using the trained model on a new picture. A "frame" is one picture.)
@@ -60,7 +63,10 @@ class SyntheticLesions(Dataset):
         # Make a fake B-mode (grey ultrasound) picture with 0, 1 or 2 lumps (the 3 is not included).
         # img and mask are both (256, 128) arrays. The third result, the "envelope" (echo strength
         # before it is turned into grey levels), is not needed here.
-        img, mask, _ = fast_bmode_phantom(*self.shape, n_lesions=int(rng.integers(0, 3)), rng=rng)
+        if self.style == "layered" or (self.style == "mix" and rng.random() < 0.5):
+            img, mask, _ = layered_phantom(*self.shape, rng=rng)
+        else:
+            img, mask, _ = fast_bmode_phantom(*self.shape, n_lesions=int(rng.integers(0, 3)), rng=rng)
         # Most of the time, clean the picture with the same filters as the real pipeline.
         if rng.random() < self.enhance_prob:
             if self._enh is None:

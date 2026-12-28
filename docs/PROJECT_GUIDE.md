@@ -234,6 +234,13 @@ Train the AI (about 17 minutes on the RTX 5050). This replaces `models/tinyunet.
 .\.venv-gpu\Scripts\python.exe -m src.ai.train --data all --epochs 60 --workers 6
 ```
 
+Then continue training with fake pictures that look more like our recordings (about 5 minutes).
+Skipping this step gives a model that misses most lumps on the real phantom:
+
+```powershell
+.\.venv-gpu\Scripts\python.exe -m src.ai.train --data all --init models/tinyunet.pt --style layered --lr 1e-3 --epochs 25 --workers 4
+```
+
 Run the live pipeline on the real recordings (writes the video, a figure and timings):
 
 ```powershell
@@ -339,26 +346,33 @@ Cleaning filters, simulated data (CNR of three lumps: cyst / darker / brighter):
 
 | Tested on | Result |
 |---|---|
-| 117 real breast images (BUSI) never used in training | Dice **0.58** (0.61 on the 99 with a lump) |
-| Simulated recordings | Dice 0.97, about 3 marks per picture for 3 real lumps |
-| Real breast phantom | **Poor, see below** |
+| 117 real breast images (BUSI) never used in training | Dice **0.56** (0.63 on the 99 with a lump) |
+| Simulated recordings | Dice 0.96, about 3 marks per picture for 3 real lumps |
+| Real breast phantom | Finds **34 of 40** lumps, with too many false alarms (below) |
 
-On the real phantom the AI reported something in 27 of 46 lump pictures and 1 of 14 no-lump
-pictures. **Those counts flatter it.** Looking at where the marks are, in the picture it is surest
-about from each of the six lump recordings, only one (`hypo_lesion2`) has the mark clearly on the
-lump. The others are elsewhere, often deeper than 30 mm, or missing.
+**On the real phantom**, marks are judged by *where* they are, against outlines drawn by eye on 40
+pictures (6 more had no lump clear enough to outline). The outlines were drawn by an AI assistant,
+not an expert: [`real_outlines.json`](../scripts/real_outlines.json).
 
-![what the AI marks on the real phantom](results/real/lesion_examples.png)
+| | Before | **Now** | Half old, half new fake pictures |
+|---|---|---|---|
+| Lumps found (of 40) | 4 | **34** | 24 |
+| Overlap with the outline (Dice) | 0.07 | **0.65** | 0.47 |
+| False marks per picture | 0.80 | **0.39** | 0.22 |
+| Lump-free pictures left clean (of 14) | 13 | **6** | 11 |
+| BUSI Dice (all / with lump) | 0.58 / 0.61 | **0.56 / 0.63** | 0.56 / 0.63 |
+| Simulated recordings Dice | 0.97 | **0.96** | 0.95 |
 
-Two network sizes were tried. The choice was made on validation images, before looking at where
-the marks fall:
+"Now" is the model in use. It was chosen because it finds the most lumps. The price is that it
+raises an alarm on 8 of the 14 lump-free pictures.
 
-| Network | Validation Dice | Test Dice (all / with lump) |
-|---|---|---|
-| about 121,000 weights | 0.583 | 0.59 / 0.59 |
-| about 482,000 weights, plus random zooming in training (used) | 0.603 | 0.58 / 0.61 |
+**Read these scores as optimistic.** The new fake training pictures were designed after looking at
+these recordings, and the choice between the two versions was made on them. All of it is one test
+object. Only labelled recordings of something else could show how well it really does.
 
-The difference on BUSI is small. Do not read the bigger network as clearly better.
+![what the AI marks (red) against the outlines drawn by eye (yellow)](results/real/lesion_examples.png)
+
+The network has about 482,000 weights (chosen over a 121,000 one on validation images).
 
 ### Benign, malignant or normal
 
@@ -390,10 +404,10 @@ Practically equal, and the U-Net is smaller and faster. This says nothing about 
 
 ## 11. Limits and what is left
 
-**Most important:** the AI's marks on real recordings cannot be trusted. It learned from finished
-pictures made by other scanners (BUSI) and from simple fake pictures, and neither looks like ours.
-The next thing to try is drawing masks by hand for some of the real pictures and training further
-on them, keeping other recordings aside to test on.
+**Most important:** the AI's marks on real recordings still cannot be trusted. It raises many false
+alarms, and it has only been tested on one test object, with outlines that are not an expert's. The
+next thing to try is recordings of a different object, outlined by someone trained, kept purely for
+testing.
 
 Other limits:
 

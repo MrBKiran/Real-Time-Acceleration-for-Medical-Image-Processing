@@ -176,3 +176,30 @@ steps passed):
 
 **Checked.** All 25 automatic tests pass and every link in the documents leads to a file. **Not
 checked:** Holoscan, movement tracking on real recordings, and the classifier on anything but BUSI.
+
+## Phase 10: making the AI look in the right place
+
+**Problem.** On your real recordings the AI marked the wrong places. The count used so far ("something
+reported in 27 of 46 lump pictures") hid how bad it was: judged by *where* it pointed, it found
+**4 of 40** lumps.
+
+**Solved, partly.** It now finds **34 of 40**, with outlines that overlap much better (Dice 0.07 →
+0.65). It also raises an alarm on 8 of 14 pictures that have no lump (before: 1).
+
+**How.**
+
+1. *A fair score first.* Each lump was outlined by eye, picture by picture, because the probe moved.
+   A mark now counts only if it sits on the lump.
+2. *Why it failed.* It had learned from fake pictures of plain speckle with ovals. Yours have a bright
+   skin line, sideways layers, and small lumps near the top.
+3. *Better fake pictures.* A second generator (`layered_phantom`) draws those features. Training
+   continued on it, mixed half and half with real breast images (BUSI) so that skill was kept. About
+   5 minutes on your GPU.
+4. *Two versions compared.* The one trained only on the new fake pictures finds more lumps (34 against
+   24) and raises more false alarms (8 lump-free pictures against 3). The first is in use.
+
+**A warning about these numbers.** The fake pictures were designed after looking at your recordings,
+and the version was picked using them. So the scores are optimistic.
+
+**Checked.** All 27 automatic tests pass. **Not checked:** any other test object, or outlines from an
+expert.

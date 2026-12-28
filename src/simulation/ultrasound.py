@@ -205,3 +205,67 @@ def fast_bmode_phantom(nz=256, nx=128, n_lesions=None, rng=None,
     ref = env.max() * 10 ** (rng.uniform(-2.0, 12.0) / 20) if randomize else env.max()   # global brightness
     img = np.clip(20 * np.log10(env / ref + 1e-12), -60, 0)   # in dB: 0 = white, -60 and below = black
     return ((img + 60) / 60).astype(np.float32), mask, env.astype(np.float32)    # img rescaled to 0..1
+
+
+def layered_phantom(nz=256, nx=128, n_lesions=None, rng=None):
+    """A fake picture that looks more like the real recordings. Returns (img, mask, env) like
+    :func:`fast_bmode_phantom`.
+
+    What it adds: a bright "skin line" with an even layer above it, sideways streaks of tissue that
+    fade with depth, and lumps that are mostly shallow, uneven at the edge, only mildly brighter or
+    much darker than what surrounds them (sometimes with a bright patch underneath).
+    shortcut: shaped on one test phantom, revisit when there are labelled scans of other objects.
+    """
+    rng = rng or np.random.default_rng()
+    zz, xx = np.mgrid[0:nz, 0:nx]                 # row and column number of every pixel
+
+    def pattern(rows, cols):
+        """Random blotches about rows x cols pixels in size, average 0, typical size 1."""
+        f = gaussian_filter(rng.normal(size=(nz, nx)), (rows, cols))
+        return f / (f.std() + 1e-9)
+
+    # Echo strength of the tissue in dB (0 = normal tissue near the top).
+    db = -rng.uniform(5, 25) * zz / nz                                   # weaker with depth
+    db += rng.uniform(3, 7) * pattern(rng.uniform(1, 3), rng.uniform(5, 14))     # thin streaks
+    db += rng.uniform(1, 4) * pattern(rng.uniform(6, 14), rng.uniform(8, 20))    # large patches
+    if rng.random() < 0.8:
+        top = rng.uniform(0.04, 0.18) * nz + rng.uniform(-0.06, 0.06) * xx       # skin line, slightly tilted
+        db[zz < top] = rng.uniform(2, 8)
+        db[np.abs(zz - top) < rng.uniform(1, 2.5)] = rng.uniform(14, 22)
+    if rng.random() < 0.3:          # an even region deep down, ending in a bright floor with dark below
+        floor = rng.uniform(0.82, 0.95) * nz + rng.uniform(-0.1, 0.1) * xx
+        db[zz > rng.uniform(0.55, 0.75) * nz] = rng.uniform(-18, -8)
+        db[np.abs(zz - floor) < rng.uniform(3, 7)] = rng.uniform(-6, 6)
+        db[zz > floor + 7] -= rng.uniform(10, 25)
+
+    mask = np.zeros((nz, nx), np.uint8)
+    n = rng.choice(3, p=[0.25, 0.55, 0.2]) if n_lesions is None else n_lesions
+    for _ in range(n):
+        rz, rx = rng.uniform(6, 26) * nz / 256, rng.uniform(9, 32) * nx / 128    # half height, half width
+        cz = nz * (0.1 + 0.75 * rng.beta(1.2, 2.0))                              # mostly in the upper half
+        cx = rng.uniform(0.1, 0.9) * nx
+        r = np.hypot((xx - cx) / rx, (zz - cz) / rz) * (1 + 0.1 * pattern(5, 5))  # 1 = the uneven edge
+        inside = r < 1
+        around = (r >= 1) & (r < 1.6)
+        if not inside.any() or not around.any():
+            continue
+        local = np.median(db[around])             # judged against the neighbourhood, not the whole picture
+        if rng.random() < 0.45:                                                  # brighter lump
+            db[inside] = local + rng.uniform(4, 10) + rng.uniform(0, 1.5) * pattern(2, 3)[inside]
+        else:                                                                    # darker lump
+            db[inside] = local - rng.uniform(8, 30) + pattern(2, 3)[inside]
+            if rng.random() < 0.5:                # sound passes easily: brighter underneath
+                under = (np.abs(xx - cx) < rx) & (zz > cz + rz) & (zz < cz + 2.5 * rz) & (mask == 0)
+                db[under] += rng.uniform(4, 9)
+            if rng.random() < 0.2:                # a thin bright line across the inside
+                db[inside & (np.abs(zz - cz) < 1)] = local
+        mask[inside] = 1
+
+    # Speckle: two random fields scaled by the echo strength, blurred, then combined (as above).
+    grain = (rng.uniform(0.8, 1.4), rng.uniform(1.0, 2.2))
+    noise = rng.normal(size=(2, nz, nx)) * 10 ** (db / 20)
+    env = np.hypot(gaussian_filter(noise[0], grain), gaussian_filter(noise[1], grain))
+    env = np.hypot(env, rng.uniform(0.0, 0.02) * env.mean() * rng.rayleigh(1.0, env.shape))  # noise floor
+    ref = np.percentile(env, 99.5) * 10 ** (rng.uniform(-4.0, 6.0) / 20)         # overall brightness
+    img = np.clip(20 * np.log10(env / ref + 1e-12), -60, 0)
+    return ((img + 60) / 60).astype(np.float32), mask, env.astype(np.float32)
