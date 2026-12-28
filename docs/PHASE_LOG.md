@@ -196,10 +196,33 @@ reported in 27 of 46 lump pictures") hid how bad it was: judged by *where* it po
    continued on it, mixed half and half with real breast images (BUSI) so that skill was kept. About
    5 minutes on your GPU.
 4. *Two versions compared.* The one trained only on the new fake pictures finds more lumps (34 against
-   24) and raises more false alarms (8 lump-free pictures against 3). The first is in use.
+   24) and raises more false alarms (8 lump-free pictures against 3). The first was put in use at
+   this stage; phase 11 explains why that changed.
 
 **A warning about these numbers.** The fake pictures were designed after looking at your recordings,
 and the version was picked using them. So the scores are optimistic.
 
 **Checked.** All 27 automatic tests pass. **Not checked:** any other test object, or outlines from an
 expert.
+
+## Phase 11: the test on a block it had never been near
+
+**Problem.** Phase 10's scores were measured on the same block the practice pictures were copied
+from. That cannot show whether the AI had learned to find lumps, or only to find *those* lumps.
+
+**Found.** It had partly only learned those. On the dataset's second test block, the new model put a
+false mark in **23 of 40** pictures (the previous model: 7) and found 27 of 69 faint discs (previous:
+45). On dark holes the two are level.
+
+**How.** The 40 recordings were converted, and every round target was outlined **before** any model
+was run on them. Then the previous model, the new one and the half-and-half one were scored
+(`scripts.evaluate_unseen`). The table is in [section 10 of the guide](PROJECT_GUIDE.md#10-results).
+
+**The lesson.** A test is only honest if the model had no way to prepare for it. Always keep some
+data aside that plays no part in any decision.
+
+**Decided.** The half-and-half model is now the default. It raises the fewest false alarms on both
+blocks: 3 of 14 lump-free breast pictures and 5 of 40 pictures of the second block. The price: 24 of
+40 breast lumps instead of 34, and 23 of 69 faint discs against the first model's 45.
+
+**Checked.** All 28 automatic tests pass.

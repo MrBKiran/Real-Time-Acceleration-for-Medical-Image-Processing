@@ -228,17 +228,28 @@ Convert the real recordings (the lesion phantom, then the wire phantom):
 .\.venv-gpu\Scripts\python.exe -m scripts.convert_zenodo_mat --glob "data/raw/zenodo_7986407/CIRS040GSE/low_attenuation/USDATA_*.mat" --header data/raw/zenodo_7986407/CIRS040GSE/USHEADER_20220330104510.mat --n-angles 75 --max-files 4 --z-lim 0.005 0.045 --out data/processed/zenodo_wires.npz
 ```
 
+And the second test block, used only for testing the AI (two commands):
+
+```powershell
+.\.venv-gpu\Scripts\python.exe -m scripts.convert_zenodo_mat --glob "data/raw/zenodo_7986407/CIRS040GSE/low_attenuation/USDATA_*.mat" --header data/raw/zenodo_7986407/CIRS040GSE/USHEADER_20220330104510.mat --n-angles 11 --max-files 30 --out data/processed/zenodo_cirs040_low.npz
+```
+
+```powershell
+.\.venv-gpu\Scripts\python.exe -m scripts.convert_zenodo_mat --glob "data/raw/zenodo_7986407/CIRS040GSE/high_attenuation/USDATA_*.mat" --header data/raw/zenodo_7986407/CIRS040GSE/USHEADER_20220330105548.mat --n-angles 11 --max-files 30 --out data/processed/zenodo_cirs040_high.npz
+```
+
 Train the AI (about 17 minutes on the RTX 5050). This replaces `models/tinyunet.pt`:
 
 ```powershell
 .\.venv-gpu\Scripts\python.exe -m src.ai.train --data all --epochs 60 --workers 6
 ```
 
-Then continue training with fake pictures that look more like our recordings (about 5 minutes).
-Skipping this step gives a model that misses most lumps on the real phantom:
+Then continue training with a mix of the plain fake pictures and ones that look more like our
+recordings (about 5 minutes). Skipping this step gives a model that misses most lumps on the real
+breast phantom:
 
 ```powershell
-.\.venv-gpu\Scripts\python.exe -m src.ai.train --data all --init models/tinyunet.pt --style layered --lr 1e-3 --epochs 25 --workers 4
+.\.venv-gpu\Scripts\python.exe -m src.ai.train --data all --init models/tinyunet.pt --style mix --lr 1e-3 --epochs 25 --workers 4
 ```
 
 Run the live pipeline on the real recordings (writes the video, a figure and timings):
@@ -251,6 +262,10 @@ Measure quality and speed:
 
 ```powershell
 .\.venv-gpu\Scripts\python.exe -m scripts.evaluate_real
+```
+
+```powershell
+.\.venv-gpu\Scripts\python.exe -m scripts.evaluate_unseen
 ```
 
 ```powershell
@@ -347,32 +362,54 @@ Cleaning filters, simulated data (CNR of three lumps: cyst / darker / brighter):
 | Tested on | Result |
 |---|---|
 | 117 real breast images (BUSI) never used in training | Dice **0.56** (0.63 on the 99 with a lump) |
-| Simulated recordings | Dice 0.96, about 3 marks per picture for 3 real lumps |
-| Real breast phantom | Finds **34 of 40** lumps, with too many false alarms (below) |
+| Simulated recordings | Dice 0.95, about 3 marks per picture for 3 real lumps (0.78 if the cleaning step is skipped, so keep it on) |
+| Real breast phantom | Finds **24 of 40** lumps (below) |
+| Second test block, not used in designing the pictures | Few false alarms, misses most faint targets (below) |
 
 **On the real phantom**, marks are judged by *where* they are, against outlines drawn by eye on 40
 pictures (6 more had no lump clear enough to outline). The outlines were drawn by an AI assistant,
 not an expert: [`real_outlines.json`](../scripts/real_outlines.json).
 
-| | Before | **Now** | Half old, half new fake pictures |
+| | First model | **Now** (half old, half new fake pictures) | New fake pictures only |
 |---|---|---|---|
-| Lumps found (of 40) | 4 | **34** | 24 |
-| Overlap with the outline (Dice) | 0.07 | **0.65** | 0.47 |
-| False marks per picture | 0.80 | **0.39** | 0.22 |
-| Lump-free pictures left clean (of 14) | 13 | **6** | 11 |
+| Lumps found (of 40) | 4 | **24** | 34 |
+| Overlap with the outline (Dice) | 0.07 | **0.47** | 0.65 |
+| False marks per picture | 0.80 | **0.22** | 0.39 |
+| Lump-free pictures left clean (of 14) | 13 | **11** | 6 |
 | BUSI Dice (all / with lump) | 0.58 / 0.61 | **0.56 / 0.63** | 0.56 / 0.63 |
-| Simulated recordings Dice | 0.97 | **0.96** | 0.95 |
+| Simulated recordings Dice | 0.97 | **0.95** | 0.96 |
 
-"Now" is the model in use. It was chosen because it finds the most lumps. The price is that it
-raises an alarm on 8 of the 14 lump-free pictures.
+"Now" is the model in use. The model trained on the new pictures only finds more lumps here and was
+used for a short while, until the second block below showed how many false alarms it raises.
 
 **Read these scores as optimistic.** The new fake training pictures were designed after looking at
-these recordings, and the choice between the two versions was made on them. All of it is one test
-object. Only labelled recordings of something else could show how well it really does.
+these recordings, and the choice between the models was made on test results.
 
 ![what the AI marks (red) against the outlines drawn by eye (yellow)](results/real/lesion_examples.png)
 
 The network has about 482,000 weights (chosen over a 121,000 one on validation images).
+
+#### The check on a block it was not designed around
+
+The dataset has a second test block (CIRS040GSE: round targets in even grey material). It played no
+part in designing the practice pictures. All 40 recordings were outlined before any model saw them
+([`phantom040_outlines.json`](../scripts/phantom040_outlines.json)).
+
+| Second test block | First model | **Now** | New fake pictures only |
+|---|---|---|---|
+| Dark holes found (of 38) | 26 | **25** | 27 |
+| Faint shaded discs found (of 69) | 45 | **23** | 27 |
+| False marks per picture | 0.20 | **0.12** | 0.80 |
+| Pictures with a false mark (of 40) | 7 | **5** | 23 |
+
+**Why the half-and-half model is in use.** With the new pictures only, the gain on the breast block
+did not carry over: false alarms in more than half of these pictures. The half-and-half model raises
+the fewest on this block. **Its price:** it finds about half as many faint discs as the first model.
+Each model does best on pictures that look like its practice pictures: the first practised on even
+grey with ovals, which is what this block looks like. Because the model was chosen with these results
+in view, this block is no longer an untouched test.
+
+![marks (red) against outlines (yellow) on the second block](results/real/unseen_examples.png)
 
 ### Benign, malignant or normal
 
@@ -404,10 +441,10 @@ Practically equal, and the U-Net is smaller and faster. This says nothing about 
 
 ## 11. Limits and what is left
 
-**Most important:** the AI's marks on real recordings still cannot be trusted. It raises many false
-alarms, and it has only been tested on one test object, with outlines that are not an expert's. The
-next thing to try is recordings of a different object, outlined by someone trained, kept purely for
-testing.
+**Most important:** the AI's marks on real recordings still cannot be trusted. It misses many lumps,
+especially faint ones, and still raises some false alarms. Both recordings are of test blocks, not
+people, and the outlines are not an expert's. Real progress needs many labelled recordings of
+different objects, some kept purely for testing.
 
 Other limits:
 
