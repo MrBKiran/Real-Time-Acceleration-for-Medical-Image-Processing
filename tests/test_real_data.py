@@ -15,10 +15,21 @@ import numpy as np
 import torch
 
 from scripts.convert_zenodo_mat import steering_from_delays
-from scripts.evaluate_real import score_marks
+from scripts.evaluate_real import oval_mask, score_marks
+from scripts.evaluate_unseen import judge_picture
 from src.beamforming.geometry import element_positions
 from src.beamforming.grid import create_grid
 from src.beamforming.torch_das import TorchDAS
+
+
+# If this fails: the second test block's scorer counts targets or false alarms wrongly.
+def test_unseen_block_scoring():
+    X, Z = np.meshgrid(np.linspace(-0.01, 0.01, 100), np.linspace(0.0, 0.02, 100))     # metres
+    outline = {"cyst": [[-5, 5, 3, 3]], "shade": [[5, 15, 3, 3]], "ignore": [[5, 5, 3, 3]]}    # mm
+    prob = (oval_mask(X, Z, outline["cyst"][0]) | oval_mask(X, Z, outline["ignore"][0])).astype(float)
+    found, false, _ = judge_picture(prob, X, Z, outline)
+    assert found == {"cyst": [True], "shade": [False]} and false == 0    # marking "ignore" is no alarm
+    assert judge_picture(prob, X, Z, {})[1] == 2                        # with no targets, both marks are
 
 
 # If this fails: the score for WHERE the AI points is wrong.

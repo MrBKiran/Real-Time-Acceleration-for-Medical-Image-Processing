@@ -38,9 +38,11 @@ Video made from real recordings: [`docs/results/real/demo.mp4`](docs/results/rea
 The whole chain runs on a laptop GPU (RTX 5050), on simulated and on real raw recordings, and keeps
 up with 30 pictures per second (11 angles): each real picture is ready about 60 ms after recording,
 or 30 ms with movement tracking switched off. Pictures from the real recordings are clear. **The AI is
-still the weak part:** on our real phantom recordings it finds 34 of 40 outlined lumps, but also marks
-something in 8 of 14 pictures that have none. The outlines were drawn by eye by an AI assistant, not
-by an expert. On unseen breast images (BUSI) it scores Dice 0.56. A second model that names
+still the weak part:** on the breast phantom recordings it finds 24 of 40 outlined lumps and marks
+something in 3 of 14 pictures that have none. On a second test block it raises few false alarms (5 of
+40 pictures) but misses most of the faint targets. The outlines were drawn by eye by an AI assistant,
+not by an expert. On unseen breast images (BUSI) it
+scores Dice 0.56. A second model that names
 benign / malignant / normal missed 10 of 30 cancers in testing. No Analog Devices hardware was used. See
 [results and limits](docs/PROJECT_GUIDE.md#10-results).
 

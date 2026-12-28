@@ -1,8 +1,8 @@
 {
- "all_dice": 0.5589476579950524,
- "all_iou": 0.4615352641919003,
+ "all_dice": 0.5645371370777689,
+ "all_iou": 0.4656103741863624,
  "all_images": 117,
- "with_lesion_dice": 0.630271825232143,
- "with_lesion_iou": 0.5151478659159235,
+ "with_lesion_dice": 0.6267727809532528,
+ "with_lesion_iou": 0.5098588773276801,
  "with_lesion_images": 99
 }

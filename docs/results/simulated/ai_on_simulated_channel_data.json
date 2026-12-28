@@ -1,17 +1,17 @@
 {
  "raw": {
-  "dice": 0.9122305213199603,
-  "iou": 0.8402424410149694
+  "dice": 0.7828339424568709,
+  "iou": 0.6442074981389831
  },
  "enhanced": {
-  "dice": 0.9646216423795804,
-  "iou": 0.9316639558533151
+  "dice": 0.9496571152338752,
+  "iou": 0.9041895741889002
  },
  "lesion_recall_enhanced": {
-  "anechoic cyst": 0.9999370594159114,
-  "hypoechoic": 0.9905049148481414,
-  "hyperechoic": 0.9060460739549225
+  "anechoic cyst": 1.0,
+  "hypoechoic": 0.9963881010512616,
+  "hyperechoic": 0.9539983815944483
  },
- "mean_detections_per_frame": 3.0,
+ "mean_detections_per_frame": 3.0833333333333335,
  "true_lesions_per_frame": 3
 }
